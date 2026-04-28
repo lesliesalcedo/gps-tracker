@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#10b981" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="GPS Tracker" />
+  <title>GPS Tracker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --green: #10b981; --green-dark: #059669; --green-light: #d1fae5;
+      --red: #ef4444; --gray-50: #f9fafb; --gray-100: #f3f4f6;
+      --gray-200: #e5e7eb; --gray-400: #9ca3af; --gray-600: #4b5563;
+      --gray-800: #1f2937; --radius: 14px; --radius-sm: 8px;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--gray-50);
+      min-height: 100vh;
+      color: var(--gray-800);
+    }
+    .header {
+      background: white;
+      border-bottom: 1px solid var(--gray-200);
+      padding: 16px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header-row { display: flex; align-items: center; justify-content: space-between; }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: var(--green);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .logo-icon svg { width: 20px; height: 20px; fill: white; }
+    .logo-text { font-size: 18px; font-weight: 700; color: var(--gray-800); }
+    .db-badge {
+      font-size: 11px;
+      background: var(--green-light);
+      color: var(--green-dark);
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-weight: 600;
+    }
+    .main { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: white;
+      border-radius: var(--radius);
+      border: 1px solid var(--gray-200);
+      padding: 20px;
+    }
+    .card-label {
+      font-size: 12px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--gray-400); margin-bottom: 12px;
+    }
+    .gps-status { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .gps-dot {
+      width: 12px; height: 12px;
+      border-radius: 50%; background: var(--gray-200); flex-shrink: 0;
+    }
+    .gps-dot.active { background: var(--green); animation: pulse 2s infinite; }
+    .gps-dot.error  { background: var(--red); }
+    @keyframes pulse {
+      0%,100% { opacity:1; transform:scale(1); }
+      50%      { opacity:.6; transform:scale(1.2); }
+    }
+    .gps-text { font-size: 14px; color: var(--gray-600); }
+    .coords-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .coord-box { background: var(--gray-50); border-radius: var(--radius-sm); padding: 12px; }
+    .coord-name  { font-size: 11px; color: var(--gray-400); font-weight: 600; margin-bottom: 4px; }
+    .coord-value { font-size: 16px; font-weight: 700; color: var(--gray-800); font-variant-numeric: tabular-nums; }
+    .coord-box.full { grid-column: 1 / -1; }
+    .map-container {
+      width: 100%; height: 200px;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      border: 1px solid var(--gray-200);
+      margin-top: 12px;
+    }
+    .map-container iframe { width: 100%; height: 100%; border: none; }
+    .input-group { margin-top: 16px; margin-bottom: 16px; }
+    .input-group label {
+      display: block; font-size: 13px; font-weight: 500;
+      color: var(--gray-600); margin-bottom: 6px;
+    }
+    .input-group input {
+      width: 100%; padding: 12px 14px;
+      border: 1px solid var(--gray-200);
+      border-radius: var(--radius-sm);
+      font-size: 14px; color: var(--gray-800);
+      background: white; outline: none;
+      transition: border-color .2s;
+    }
+    .input-group input:focus { border-color: var(--green); }
+    .btn {
+      width: 100%; padding: 14px; border: none;
+      border-radius: var(--radius-sm);
+      font-size: 15px; font-weight: 600;
+      cursor: pointer; transition: all .2s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-primary { background: var(--green); color: white; }
+    .btn-primary:hover   { background: var(--green-dark); }
+    .btn-primary:active  { transform: scale(.98); }
+    .btn-primary:disabled { background: var(--gray-200); color: var(--gray-400); cursor: not-allowed; }
+    .btn-secondary {
+      background: var(--gray-100); color: var(--gray-600);
+      margin-top: 8px; font-size: 13px; padding: 10px;
+    }
+    .btn-secondary:hover { background: var(--gray-200); }
+    #toast {
+      position: fixed; bottom: 24px; left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--gray-800); color: white;
+      padding: 12px 20px; border-radius: 24px;
+      font-size: 14px; font-weight: 500;
+      transition: transform .3s ease; z-index: 999;
+      white-space: nowrap;
+    }
+    #toast.show    { transform: translateX(-50%) translateY(0); }
+    #toast.success { background: var(--green); }
+    #toast.error   { background: var(--red); }
+    .locations-list { display: flex; flex-direction: column; gap: 10px; }
+    .location-item {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 14px; background: var(--gray-50);
+      border-radius: var(--radius-sm); border: 1px solid var(--gray-200);
+    }
+    .loc-pin {
+      width: 32px; height: 32px;
+      background: var(--green-light); border-radius: 8px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .loc-pin svg { width: 16px; height: 16px; fill: var(--green-dark); }
+    .loc-info  { flex: 1; min-width: 0; }
+    .loc-name  { font-size: 14px; font-weight: 600; color: var(--gray-800); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .loc-coords{ font-size: 12px; color: var(--gray-400); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .loc-time  { font-size: 11px; color: var(--gray-400); margin-top: 4px; }
+    .loc-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .btn-icon {
+      width: 32px; height: 32px;
+      border: 1px solid var(--gray-200); background: white;
+      border-radius: 8px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; transition: background .15s;
+    }
+    .btn-icon:hover { background: var(--gray-100); }
+    .empty-state { text-align: center; padding: 32px 20px; color: var(--gray-400); font-size: 14px; }
+    .empty-state .icon { font-size: 32px; margin-bottom: 8px; }
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,.4);
+      border-top-color: white; border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <script>
+    const SUPABASE_URL = "https://plkoxdctacmpmeotzshj.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBsa294ZGN0YWNtcG1lb3R6c2hqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0MDQ5NjQsImV4cCI6MjA5Mjk4MDk2NH0.60nYhDzIpBLx6twzSnoEnkQCkVS_-e-8D8uqGCrMSfc";
+    const TABLA = "locations";
+  </script>
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-row">
+      <div class="logo">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+          </svg>
+        </div>
+        <span class="logo-text">GPS Tracker</span>
+      </div>
+      <span class="db-badge">Supabase ✓</span>
+    </div>
+  </div>
+
+  <div class="main">
+
+    <!-- TARJETA GPS -->
+    <div class="card">
+      <div class="card-label">Mi ubicación actual</div>
+
+      <div class="gps-status">
+        <div class="gps-dot" id="gps-dot"></div>
+        <span class="gps-text" id="gps-text">Obteniendo GPS...</span>
+      </div>
+
+      <div class="coords-grid">
+        <div class="coord-box">
+          <div class="coord-name">LATITUD</div>
+          <div class="coord-value" id="lat-val">—</div>
+        </div>
+        <div class="coord-box">
+          <div class="coord-name">LONGITUD</div>
+          <div class="coord-value" id="lng-val">—</div>
+        </div>
+        <div class="coord-box full">
+          <div class="coord-name">PRECISIÓN</div>
+          <div class="coord-value" id="acc-val">—</div>
+        </div>
+      </div>
+
+      <div id="map-container" class="map-container" style="display:none;">
+        <iframe id="map-iframe" allowfullscreen></iframe>
+      </div>
+
+      <div class="input-group">
+        <label>Nombre del lugar (opcional)</label>
+        <input type="text" id="lugar-input" placeholder="Ej: Casa, Trabajo, Playa..." />
+      </div>
+
+      <button class="btn btn-primary" id="btn-guardar" disabled>
+        <svg width="16" height="16" fill="white" viewBox="0 0 24 24">
+          <path d="M17 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V7l-4-4zm-5 16a3 3 0 110-6 3 3 0 010 6zm3-10H5V5h10v4z"/>
+        </svg>
+        Guardar en Supabase
+      </button>
+      <button class="btn btn-secondary" id="btn-actualizar">Actualizar GPS</button>
+    </div>
+
+    <!-- HISTORIAL -->
+    <div class="card">
+      <div class="card-label">Ubicaciones guardadas</div>
+      <div id="locations-list" class="locations-list">
+        <div class="empty-state"><div class="icon">⏳</div>Cargando...</div>
+      </div>
+      <button class="btn btn-secondary" id="btn-recargar" style="margin-top:12px;">
+        Recargar lista
+      </button>
+    </div>
+
+  </div>
+
+  <div id="toast">Mensaje</div>
+
+  <script>
+    let currentLat = null, currentLng = null, currentAcc = null;
+    const $ = id => document.getElementById(id);
+
+    /* ── Toast ── */
+    function showToast(msg, type = '') {
+      const t = $('toast');
+      t.textContent = msg;
+      t.className = 'show ' + type;
+      setTimeout(() => { t.className = ''; }, 3000);
+    }
+
+    /* ── Supabase REST helper ── */
+    async function supabase(method, path, body = null) {
+      const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
+        method,
+        headers: {
+          'apikey':        SUPABASE_KEY,
+          'Authorization': 'Bearer ' + SUPABASE_KEY,
+          'Content-Type':  'application/json',
+          'Prefer':        method === 'POST' ? 'return=representation' : 'return=minimal'
+        },
+        body: body ? JSON.stringify(body) : null
+      });
+      if (!res.ok) { const e = await res.text(); throw new Error(e); }
+      return method === 'GET' ? res.json() : res;
+    }
+
+    /* ── Obtener GPS ── */
+    function obtenerGPS() {
+      const dot = $('gps-dot'), txt = $('gps-text');
+      dot.className = 'gps-dot';
+      txt.textContent = 'Obteniendo ubicación...';
+      $('btn-guardar').disabled = true;
+
+      if (!navigator.geolocation) {
+        dot.className = 'gps-dot error';
+        txt.textContent = 'GPS no disponible en este dispositivo';
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          currentLat = pos.coords.latitude;
+          currentLng = pos.coords.longitude;
+          currentAcc = pos.coords.accuracy;
+
+          $('lat-val').textContent = currentLat.toFixed(6);
+          $('lng-val').textContent = currentLng.toFixed(6);
+          $('acc-val').textContent = Math.round(currentAcc) + ' m';
+
+          dot.className = 'gps-dot active';
+          txt.textContent = 'GPS activo — precisión ' +
+            (currentAcc < 20 ? 'excelente' : currentAcc < 60 ? 'buena' : 'regular');
+
+          $('btn-guardar').disabled = false;
+
+          $('map-iframe').src =
+            `https://www.openstreetmap.org/export/embed.html?bbox=${currentLng-.005},${currentLat-.005},${currentLng+.005},${currentLat+.005}&layer=mapnik&marker=${currentLat},${currentLng}`;
+          $('map-container').style.display = 'block';
+        },
+        err => {
+          dot.className = 'gps-dot error';
+          const msgs = {
+            1: 'Permiso denegado — activa el GPS en tu navegador',
+            2: 'GPS no disponible',
+            3: 'Tiempo agotado, toca "Actualizar GPS"'
+          };
+          txt.textContent = msgs[err.code] || 'Error de GPS';
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    }
+
+    /* ── Guardar ── */
+    $('btn-guardar').addEventListener('click', async () => {
+      if (currentLat === null) return;
+      const btn = $('btn-guardar');
+      btn.disabled = true;
+      btn.innerHTML = '<div class="spinner"></div> Guardando...';
+
+      try {
+        await supabase('POST', TABLA, {
+          lat:  currentLat,
+          lng:  currentLng,
+          acc:  currentAcc,
+          name: $('lugar-input').value.trim() || 'Mi ubicación'
+        });
+        showToast('✓ Guardado en Supabase', 'success');
+        $('lugar-input').value = '';
+        await cargarUbicaciones();
+      } catch (e) {
+        showToast('Error: ' + e.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML =
+          '<svg width="16" height="16" fill="white" viewBox="0 0 24 24"><path d="M17 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V7l-4-4zm-5 16a3 3 0 110-6 3 3 0 010 6zm3-10H5V5h10v4z"/></svg> Guardar en Supabase';
+      }
+    });
+
+    /* ── Cargar lista ── */
+    async function cargarUbicaciones() {
+      const list = $('locations-list');
+      list.innerHTML = '<div class="empty-state"><div class="icon">⏳</div>Cargando...</div>';
+      try {
+        const data = await supabase('GET', TABLA + '?order=updated_at.desc&limit=30');
+        if (!data.length) {
+          list.innerHTML = '<div class="empty-state"><div class="icon">📍</div>Aún no hay ubicaciones guardadas</div>';
+          return;
+        }
+        list.innerHTML = data.map(loc => {
+          const tiempo = loc.updated_at
+            ? new Date(loc.updated_at).toLocaleDateString('es-MX', {
+                day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+              })
+            : '';
+          const mapsUrl = `https://maps.google.com/?q=${loc.lat},${loc.lng}`;
+          return `
+            <div class="location-item">
+              <div class="loc-pin">
+                <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+              </div>
+              <div class="loc-info">
+                <div class="loc-name">${loc.name || 'Ubicación'}</div>
+                <div class="loc-coords">${parseFloat(loc.lat).toFixed(5)}, ${parseFloat(loc.lng).toFixed(5)}</div>
+                <div class="loc-time">${tiempo}${loc.acc ? ' · ±' + Math.round(loc.acc) + 'm' : ''}</div>
+              </div>
+              <div class="loc-actions">
+                <button class="btn-icon" onclick="window.open('${mapsUrl}')" title="Ver en Google Maps">🗺️</button>
+                <button class="btn-icon" onclick="eliminar('${loc.id}')" title="Eliminar">🗑️</button>
+              </div>
+            </div>`;
+        }).join('');
+      } catch (e) {
+        list.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div>${e.message}</div>`;
+      }
+    }
+
+    /* ── Eliminar ── */
+    async function eliminar(id) {
+      if (!confirm('¿Eliminar esta ubicación?')) return;
+      try {
+        await supabase('DELETE', TABLA + '?id=eq.' + id);
+        showToast('Eliminado', '');
+        await cargarUbicaciones();
+      } catch (e) {
+        showToast('Error: ' + e.message, 'error');
+      }
+    }
+
+    /* ── Botones ── */
+    $('btn-actualizar').addEventListener('click', obtenerGPS);
+    $('btn-recargar').addEventListener('click', cargarUbicaciones);
+
+    /* ── Inicio ── */
+    obtenerGPS();
+    cargarUbicaciones();
+  </script>
+
+</body>
+</html>
